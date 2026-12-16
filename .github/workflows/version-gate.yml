@@ -1,0 +1,44 @@
+# Minimal mirror of garrytan/gstack ".github/workflows/version-gate.yml"
+# Flow F0022: steps.versions.outputs.* (derived from attacker-controlled PR file
+# content) interpolated with ${{ }} directly into a `run:` block.
+name: Minimal Version Gate (poc)
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check VERSION
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Read versions
+        id: versions
+        run: |
+          set -euo pipefail
+          PR_VERSION=$(cat VERSION | tr -d '[:space:]')
+          BASE_REF="${{ github.event.pull_request.base.ref }}"
+          git fetch origin "$BASE_REF" --quiet
+          BASE_VERSION=$(git show "origin/$BASE_REF:VERSION" | tr -d '[:space:]')
+          {
+            echo "pr_version=$PR_VERSION"
+            echo "base_version=$BASE_VERSION"
+          } >> "$GITHUB_OUTPUT"
+
+      # Same sink as the upstream flow: PR-derived output inside a run block.
+      - name: Detect bump level
+        id: bump
+        run: |
+          LEVEL=$(bash scripts/detect-bump.sh "${{ steps.versions.outputs.base_version }}" "${{ steps.versions.outputs.pr_version }}")
+          echo "level=$LEVEL" >> "$GITHUB_OUTPUT"
